@@ -17,35 +17,45 @@
  Also add information on how to contact you by electronic and paper mail.
 
 -->
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-    android:persistent="true">
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:persistent="true"
+    android:title="@string/settings_name">
+
+    <com.android.settingslib.widget.MainSwitchPreference
+        android:defaultValue="false"
+        android:key="flipflap_enable"
+        android:title="@string/settings_enable" />
 
     <PreferenceCategory
         android:title="@string/category_behaviour"
         android:key="category_behaviour">
 
-        <SwitchPreference
+        <SwitchPreferenceCompat
             android:key="pass_to_security_view"
             android:defaultValue="false"
             android:title="@string/pass_to_security_view_title"
-            android:summary="@string/pass_to_security_view_summary" />
+            android:summary="@string/pass_to_security_view_summary"
+            android:dependency="flipflap_enable" />
 
-        <SwitchPreference
+        <SwitchPreferenceCompat
             android:key="use_high_touch_sensitivity"
             android:defaultValue="false"
             android:title="@string/use_high_touch_sensitivity_title"
-            android:summary="@string/use_high_touch_sensitivity_summary" />
+            android:summary="@string/use_high_touch_sensitivity_summary"
+            android:dependency="flipflap_enable" />
     </PreferenceCategory>
 
     <PreferenceCategory
         android:title="@string/category_design"
         android:key="category_design">
 
-        <SwitchPreference
+        <SwitchPreferenceCompat
             android:key="battery_indication"
             android:defaultValue="true"
             android:title="@string/switch_charging_status_title"
-            android:summary="@string/switch_charging_status_summary" />
+            android:summary="@string/switch_charging_status_summary"
+            android:dependency="flipflap_enable" />
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -57,7 +67,8 @@
             android:summary=""
             android:entries="@array/timeout_entries"
             android:entryValues="@array/timeout_values"
-            android:defaultValue="0" />
+            android:defaultValue="0"
+            android:dependency="flipflap_enable" />
 
         <ListPreference
             android:key="timeout_unplugged"
@@ -65,7 +76,8 @@
             android:summary=""
             android:entries="@array/timeout_entries"
             android:entryValues="@array/timeout_values"
-            android:defaultValue="0" />
+            android:defaultValue="0"
+            android:dependency="flipflap_enable" />
 
     </PreferenceCategory>
 
