@@ -124,10 +124,11 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <!-- Xperia Parts sends these requests from the system UID. -->
         <receiver
             android:name="com.sonymobile.customizationselector.PreferenceReceiver"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
 
     </application>
 </manifest>

@@ -13,9 +13,12 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.appcompat.widget.AppCompatEditText;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 
 public class ModemSwitcherActivity extends Activity {
@@ -29,11 +32,11 @@ public class ModemSwitcherActivity extends Activity {
     private ModemSwitcher mModemSwitcher;
     private SharedPreferences mPreference;
 
-    private void applyModem(String str) {
-        CSLog.d(TAG, "selected modem is " + str);
-
-        if (mModemSwitcher.setModemConfiguration(ModemSwitcher.MODEM_FS_PATH + str)) {
-            ((PowerManager) getSystemService(Context.POWER_SERVICE)).reboot(getApplicationContext().getString(R.string.reboot_reason_modem_debug));
+    private void applyModem(String modem) {
+        if (mModemSwitcher.applyModemConfiguration(ModemSwitcher.MODEM_FS_PATH + modem)) {
+            getSystemService(PowerManager.class).reboot(getString(R.string.reboot_reason_modem_debug));
+        } else {
+            Toast.makeText(this, R.string.modem_selection_failed, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -64,30 +67,34 @@ public class ModemSwitcherActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         mModemSwitcher = new ModemSwitcher();
         try {
-            int i2;
-            String currentModem = ModemSwitcher.getCurrentModemConfig().replace(ModemSwitcher.MODEM_FS_PATH, "");
-            CSLog.d(TAG, "current modem" + currentModem);
+            String currentModem = null;
+            try {
+                currentModem = ModemSwitcher.getCurrentModemConfig()
+                        .replace(ModemSwitcher.MODEM_FS_PATH, "");
+            } catch (IOException e) {
+                CSLog.w(TAG, "Current modem configuration is unavailable");
+            }
 
             String[] availableModemConfigurations = mModemSwitcher.getAvailableModemConfigurations();
-            if (currentModem.equals(ModemSwitcher.SINGLE_MODEM_FS) || currentModem.equals("")) {
-                CSLog.d(TAG, "Single modem device");
-                i2 = 1;
-            } else {
-                saveInitialModem(currentModem);
-                i2 = 0;
-            }
-            if (i2 != 0) {
+            if (ModemSwitcher.SINGLE_MODEM_FS.equals(currentModem)
+                    || (availableModemConfigurations.length == 1
+                    && ModemSwitcher.SINGLE_MODEM_FS.equals(availableModemConfigurations[0]))) {
                 setContentView(R.layout.modem_handling_single);
                 return;
             }
             setContentView(R.layout.modem_handling);
+            saveInitialModem(currentModem);
 
-            ((TextView) findViewById(R.id.initial_modem)).setText(mInitialModem);
-            ((TextView) findViewById(R.id.current_modem)).setText(currentModem);
+            String unknown = getString(android.R.string.unknownName);
+            ((TextView) findViewById(R.id.initial_modem)).setText(
+                    mInitialModem.isEmpty() ? unknown : mInitialModem);
+            ((TextView) findViewById(R.id.current_modem)).setText(
+                    currentModem == null || currentModem.isEmpty() ? unknown : currentModem);
             AppCompatEditText editText = findViewById(R.id.search_modem);
 
             Button button = findViewById(R.id.restore_button);
-            button.setClickable(true);
+            button.setEnabled(Arrays.asList(availableModemConfigurations)
+                    .contains(ModemSwitcher.MODEM_FS_PATH + mInitialModem));
 
             ArrayList<String> modemList = new ArrayList<>();
             for (String m : availableModemConfigurations) {
@@ -96,11 +103,7 @@ public class ModemSwitcherActivity extends Activity {
 
             mModemListView = findViewById(R.id.modem_list);
             setupListAdapter(modemList);
-            button.setOnClickListener(view -> {
-                if (mInitialModem != null) {
-                    verifyPick(mInitialModem);
-                }
-            });
+            button.setOnClickListener(view -> verifyPick(mInitialModem));
 
             editText.addTextChangedListener(new TextWatcher() {
                 @Override

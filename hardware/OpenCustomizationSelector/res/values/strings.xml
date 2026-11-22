@@ -9,6 +9,7 @@
     <string name="debug_single_modem_fs_txt">No modems found on the device.</string>
     <string name="debug_swap_modem_txt">Switch modem</string>
     <string name="debug_verify_text">Do you want to apply %1$s?</string>
+    <string name="modem_selection_failed">Unable to schedule the modem configuration change.</string>
     <string name="debug_verify_title">Verify modem selection</string>
     <string name="reboot_reason">CustomizationSelector will reboot device to apply new configuration</string>
     <string name="reboot_reason_modem_debug">Debugmenu - CustomizationSelector will reboot device to apply new modem</string>

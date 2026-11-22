@@ -4,4 +4,5 @@
     <string name="back_button_label">返回</string>
     <string name="more_button_label">更多</string>
     <string name="next_button_label">繼續</string>
+    <string name="modem_selection_failed">無法排程套用數據機設定。</string>
 </resources>

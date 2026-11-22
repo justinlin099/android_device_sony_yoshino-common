@@ -21,6 +21,8 @@ public class ModemSwitcher {
     private static final byte MODEM_MISC_TA_MAGIC1 = (byte) -16;
     private static final byte MODEM_MISC_TA_MAGIC2 = (byte) 122;
     private static final int TA_FOTA_INTERNAL = 2404;
+    private static final byte[] REAPPLY_MODEM_MARKER =
+            "temporary_modem".getBytes(StandardCharsets.UTF_8);
 
     private static final String DEFAULT_MODEM = "default";
     private static final String RESET_MODEM_ST1 = "reset_modemst1";
@@ -203,55 +205,71 @@ public class ModemSwitcher {
     }
 
     public boolean setModemConfiguration(String modemConfig) {
+        return setModemConfiguration(modemConfig, false);
+    }
+
+    public boolean applyModemConfiguration(String modemConfig) {
+        return setModemConfiguration(modemConfig, true);
+    }
+
+    private synchronized boolean setModemConfiguration(String modemConfig, boolean allowReapply) {
         if (mConfigurationSet) {
             CSLog.e(TAG, "A configuration has already been set, phone needs to reboot");
             return false;
         }
-        boolean hasModemConfig = false;
-        for (String m : getAvailableModemConfigurations()) {
-            if (m.equals(modemConfig)) {
-                hasModemConfig = true;
-                break;
-            }
+        if (SINGLE_MODEM_FS.equals(modemConfig)
+                || !Arrays.asList(getAvailableModemConfigurations()).contains(modemConfig)) {
+            CSLog.e(TAG, "Modem name " + modemConfig + " is not valid.");
+            return false;
         }
-
-        if (hasModemConfig) {
+        if (!allowReapply) {
             try {
                 if (getCurrentModemConfig().equals(modemConfig)) {
-                    CSLog.e(TAG, "Selected modem configuration is already active!: " + modemConfig);
+                    CSLog.d(TAG, "Modem configuration is already selected: " + modemConfig);
                     return false;
                 }
             } catch (IOException e) {
                 CSLog.w(TAG, "Unable to read out current configuration");
             }
-
-            String modemFileName = new File(modemConfig).getName();
-            if (writeModemToMiscTA(modemFileName)) {
-                CSLog.d(TAG, "Modem set " + modemFileName);
-                mConfigurationSet = true;
-                return true;
-            }
-            CSLog.e(TAG, "Failed to write selected configuration to miscta");
-            return false;
         }
-        CSLog.e(TAG, "Modem name " + modemConfig + " is not valid.");
-        return false;
+
+        String modemFileName = new File(modemConfig).getName();
+        mConfigurationSet = writeModemToMiscTA(modemFileName, allowReapply);
+        return mConfigurationSet;
     }
 
-    public static boolean writeModemToMiscTA(String str) {
-        byte[] bytes = str.getBytes(StandardCharsets.UTF_8);
-        byte[] bArr = new byte[(bytes.length + MODEM_MAGIC_COMMAND_LENGTH)];
-        bArr[0] = MODEM_MISC_TA_MAGIC1;
-        bArr[1] = MODEM_MISC_TA_MAGIC2;
-        bArr[2] = MODEM_COMMAND_CHANGE;
-        System.arraycopy(bytes, 0, bArr, MODEM_MAGIC_COMMAND_LENGTH, bytes.length);
+    private static synchronized boolean writeModemToMiscTA(String modemFileName,
+            boolean allowReapply) {
+        byte[] name = modemFileName.getBytes(StandardCharsets.UTF_8);
+        byte[] command = new byte[name.length + MODEM_MAGIC_COMMAND_LENGTH];
+        command[0] = MODEM_MISC_TA_MAGIC1;
+        command[1] = MODEM_MISC_TA_MAGIC2;
+        command[2] = MODEM_COMMAND_CHANGE;
+        System.arraycopy(name, 0, command, MODEM_MAGIC_COMMAND_LENGTH, name.length);
+
         try {
-            MiscTA.write(MODEM_COMMAND_UNIT, bArr);
+            boolean invalidateMarker = allowReapply && modemFileName.equals(readModemMarker());
+            MiscTA.write(MODEM_COMMAND_UNIT, command);
+            if (invalidateMarker) {
+                // Sony skips verification when both TA names match. Queue the request first
+                // so an interruption before this write leaves a harmless matching request.
+                MiscTA.write(TA_FOTA_INTERNAL, REAPPLY_MODEM_MARKER);
+            }
             return true;
         } catch (MiscTaException e) {
-            CSLog.e(TAG, "Unable to write to miscta:" + e);
+            CSLog.e(TAG, "Unable to queue modem configuration", e);
             return false;
         }
+    }
+
+    private static String readModemMarker() {
+        byte[] marker = MiscTA.read(TA_FOTA_INTERNAL);
+        if (marker == null) {
+            return "";
+        }
+        String current = new String(marker, StandardCharsets.UTF_8);
+        int terminator = current.indexOf('\0');
+        return terminator >= 0 ? current.substring(0, terminator) : current;
     }
 
     public static void reApplyModem(Context ctx) {
@@ -261,40 +279,20 @@ public class ModemSwitcher {
         }
         try {
             String modem = getCurrentModemConfig();
-            if (modem == null || modem.isEmpty()) {
-                CSLog.e(TAG, "reApplyModem - Modem is EMPTY !");
-                return;
-            }
-            CSLog.d(TAG, "reApplyModem - current modem: " + modem);
-            CSLog.d(TAG, "reApplyModem - Re-writing 2405 with modem " + modem.replace(MODEM_FS_PATH, ""));
-
-            // Store preference without checks - ModemConfiguration:75
-            ctx.getSharedPreferences(Configurator.PREF_PKG, Context.MODE_PRIVATE).edit()
-                    .putString(ModemConfiguration.SAVED_MODEM_CONFIG, modem).apply();
-
-            // Way of writing to Misc TA - ModemSwitcher:226
-            if (writeModemToMiscTA(new File(modem).getName())) {
-                CSLog.i(TAG, "reApplyModem - 2405 was re-written successfully");
-
-                try {
-                    MiscTA.write(TA_FOTA_INTERNAL, "temporary_modem".getBytes(StandardCharsets.UTF_8));
-                    CSLog.i(TAG, "reApplyModem - Modem Switcher 2404 cleared");
-                } catch (MiscTaException e) {
-                    CSLog.e(TAG, "reApplyModem - There was an error clearing 2404: ", e);
-                }
-            } else {
-                CSLog.e(TAG, "reApplyModem - 2405 was NOT re-written");
+            if (new ModemSwitcher().applyModemConfiguration(modem)) {
+                ctx.getSharedPreferences(Configurator.PREF_PKG, Context.MODE_PRIVATE).edit()
+                        .putString(ModemConfiguration.SAVED_MODEM_CONFIG, modem).apply();
             }
         } catch (IOException e) {
-            CSLog.e(TAG, "reApplyModem - There was exception getting current modem: ", e);
+            CSLog.e(TAG, "Unable to read current modem for reapply", e);
         }
     }
 
-    public static void revertReApplyModem(Context ctx) {
+    public static synchronized void revertReApplyModem() {
         try {
             String modem = getCurrentModemConfig();
-            if (modem == null || modem.isEmpty()) {
-                CSLog.e(TAG, "revertReApplyModem - Modem is EMPTY !");
+            if (modem.isEmpty() || SINGLE_MODEM_FS.equals(modem)) {
+                CSLog.e(TAG, "Unable to restore modem marker without a current profile");
                 return;
             }
             CSLog.d(TAG, "revertReApplyModem - current modem: " + modem);
