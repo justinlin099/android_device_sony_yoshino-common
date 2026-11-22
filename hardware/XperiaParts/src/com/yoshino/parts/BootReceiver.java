@@ -15,10 +15,14 @@
 package com.yoshino.parts;
 
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.SystemProperties;
 import android.provider.Settings;
+
+import lineageos.providers.LineageSettings;
 
 import static com.yoshino.parts.Constants.GLOVE_MODE;
 import static com.yoshino.parts.Constants.GLOVE_PROP;
@@ -30,6 +34,18 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (context == null) {
+            return;
+        }
+
+        if ("lilac".equals(Build.DEVICE)) {
+            final ContentResolver resolver = context.getContentResolver();
+            final String cameraLaunch = LineageSettings.System.CAMERA_LAUNCH;
+            if (LineageSettings.System.getString(resolver, cameraLaunch) == null) {
+                LineageSettings.System.putInt(resolver, cameraLaunch, 1);
+            }
+        }
+
+        if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(intent.getAction())) {
             return;
         }
 
