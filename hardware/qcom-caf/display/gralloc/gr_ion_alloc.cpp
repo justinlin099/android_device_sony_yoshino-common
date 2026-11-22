@@ -35,6 +35,8 @@
 #include <linux/msm_ion.h>
 #if TARGET_ION_ABI_VERSION >= 2
 #include <ion/ion.h>
+#endif
+#if TARGET_ION_ABI_VERSION >= 2 || defined(LILAC_GRALLOC_DMABUF_SYNC)
 #include <linux/dma-buf.h>
 #endif
 #include <stdlib.h>
@@ -46,6 +48,10 @@
 #include "gralloc_priv.h"
 #include "gr_utils.h"
 #include "gr_ion_alloc.h"
+
+#ifdef LILAC_ION_IMPORT
+extern "C" int lilac_ion_open_2(const char *path, int flags);
+#endif
 
 namespace gralloc1 {
 
@@ -157,7 +163,11 @@ int IonAlloc::CleanBuffer(void */*base*/, unsigned int /*size*/, unsigned int /*
 #ifndef TARGET_ION_ABI_VERSION  // Use old ion apis directly
 
 int IonAlloc::OpenIonDevice() {
+#ifdef LILAC_ION_IMPORT
+  return lilac_ion_open_2(kIonDevice, O_RDONLY);
+#else
   return open(kIonDevice, O_RDONLY);
+#endif
 }
 
 void IonAlloc::CloseIonDevice() {
@@ -236,6 +246,33 @@ int IonAlloc::ImportBuffer(int fd) {
   return fd_data.handle;
 }
 
+#ifdef LILAC_GRALLOC_DMABUF_SYNC
+int IonAlloc::CleanBuffer(void * /*base*/, unsigned int /*size*/, unsigned int /*offset*/,
+                          int /*handle*/, int op, int fd) {
+  ATRACE_CALL();
+  ATRACE_INT("operation id", op);
+
+  // Synchronize the shared buffer itself. The import node only imports and frees handles.
+  if (op != CACHE_INVALIDATE) {
+    struct dma_buf_sync sync = {DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE};
+    if (TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) < 0) {
+      int error = errno;
+      ALOGE("%s: DMA buffer clean failed: %s", __FUNCTION__, strerror(error));
+      return -error;
+    }
+    if (op == CACHE_CLEAN)
+      return 0;
+  }
+
+  struct dma_buf_sync sync = {DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
+  if (TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) < 0) {
+    int error = errno;
+    ALOGE("%s: DMA buffer invalidate failed: %s", __FUNCTION__, strerror(error));
+    return -error;
+  }
+  return 0;
+}
+#else
 int IonAlloc::CleanBuffer(void *base, unsigned int size, unsigned int offset, int handle, int op,
                           int /*fd*/) {
   ATRACE_CALL();
@@ -271,6 +308,8 @@ int IonAlloc::CleanBuffer(void *base, unsigned int size, unsigned int offset, in
 
   return 0;
 }
+
+#endif  // LILAC_GRALLOC_DMABUF_SYNC
 
 #else  // This ion version is not supported
 

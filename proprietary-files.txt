@@ -322,7 +322,6 @@ vendor/lib64/libOpenCL.so
 vendor/lib64/libllvm-glnext.so
 vendor/lib64/libgsl.so
 vendor/lib64/libadreno_utils.so
-vendor/lib64/libq3dtools_adreno.so
 vendor/lib64/egl/libEGL_adreno.so
 vendor/lib64/egl/libGLESv2_adreno.so 
 
