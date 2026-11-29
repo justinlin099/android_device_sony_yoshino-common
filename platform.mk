@@ -32,6 +32,9 @@ PRODUCT_SOONG_NAMESPACES += \
     hardware/qcom-caf/wlan \
     hardware/qcom-caf/wlan/qcwcn
 
+# Older manifests may still check out the standalone copy of these modules.
+PRODUCT_SOURCE_ROOT_DIRS += -hardware/qcom-caf/msm8998/media
+
 QCOM_SOONG_NAMESPACE := $(PLATFORM_PATH)/hardware/qcom-caf
 
 ### DALVIK
