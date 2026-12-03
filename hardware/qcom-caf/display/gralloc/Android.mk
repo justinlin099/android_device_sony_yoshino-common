@@ -14,7 +14,7 @@ ifeq ($(TARGET_DEVICE),lilac)
 LOCAL_CFLAGS += -DLILAC_ION_IMPORT
 LOCAL_SHARED_LIBRARIES += liblilac_ion_import
 endif
-ifeq ($(TARGET_PRODUCT),lineage_lilac)
+ifneq ($(filter lineage_lilac lineage_lilac_dcm,$(TARGET_PRODUCT)),)
 LOCAL_CFLAGS += -DLILAC_GRALLOC_DMABUF_SYNC
 endif
 ifeq ($(TARGET_KERNEL_VERSION), 4.14)
